@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace TclRemote;
 
@@ -15,6 +16,7 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim connection = new(1, 1);
     private AdbClient? adb;
     private string? connectedEndpoint;
+    private string? connectedModel;
     private bool connecting;
     private int queuedKeys;
 
@@ -67,8 +69,9 @@ public partial class MainWindow : Window
             var deviceName = await adb.ConnectAsync(endpoint, closed.Token);
             TvAddress.Text = endpoint;
             SaveAddress(endpoint);
+            connectedModel = deviceName;
             UpdateStatus(endpoint, "Подключён", deviceName);
-            RemotePanel.Focus();
+            await Dispatcher.InvokeAsync(() => Keyboard.Focus(OkButton), DispatcherPriority.Input);
         }
         catch (OperationCanceledException) when (closed.IsCancellationRequested) { }
         catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException)
@@ -90,8 +93,49 @@ public partial class MainWindow : Window
             await SendAsync(key);
     }
 
+    private async void OpenAppClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string value, Content: string label }
+            || !Enum.TryParse<TvApp>(value, out var app))
+            return;
+
+        await DispatchAsync(async (client, endpoint, token) =>
+        {
+            var opened = await client.OpenAppAsync(endpoint, app, token);
+            StatusDetail.Text = opened ? connectedModel : $"Приложение «{label}» недоступно на телевизоре.";
+        });
+    }
+
+    private void OpenNumbersClicked(object sender, RoutedEventArgs e)
+    {
+        NumberPad.Visibility = Visibility.Visible;
+        Keyboard.Focus(FirstDigit);
+    }
+
+    private void CloseNumbersClicked(object sender, RoutedEventArgs e) => CloseNumbers();
+
+    private void CloseNumbers()
+    {
+        NumberPad.Visibility = Visibility.Collapsed;
+        if (connectedEndpoint is not null)
+            Keyboard.Focus(NumberButton);
+    }
+
     private async void RemoteShortcut(object sender, KeyEventArgs e)
     {
+        if (NumberPad.Visibility == Visibility.Visible)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                CloseNumbers();
+                return;
+            }
+
+            if (e.Key is Key.Enter or Key.Up or Key.Down or Key.Left or Key.Right)
+                return;
+        }
+
         if (connectedEndpoint is null || TvAddress.IsKeyboardFocusWithin || ConnectButton.IsKeyboardFocusWithin
             || (Keyboard.Modifiers & ~ModifierKeys.Shift) != ModifierKeys.None)
             return;
@@ -107,8 +151,12 @@ public partial class MainWindow : Window
             Key.Home => RemoteKey.Home,
             Key.Add or Key.OemPlus or Key.VolumeUp => RemoteKey.VolumeUp,
             Key.Subtract or Key.OemMinus or Key.VolumeDown => RemoteKey.VolumeDown,
+            Key.PageUp => RemoteKey.ChannelUp,
+            Key.PageDown => RemoteKey.ChannelDown,
             Key.M or Key.VolumeMute => RemoteKey.Mute,
             Key.MediaPlayPause => RemoteKey.PlayPause,
+            >= Key.D0 and <= Key.D9 => (RemoteKey)((int)RemoteKey.Digit0 + (int)e.Key - (int)Key.D0),
+            >= Key.NumPad0 and <= Key.NumPad9 => (RemoteKey)((int)RemoteKey.Digit0 + (int)e.Key - (int)Key.NumPad0),
             _ => null
         };
         if (key is null)
@@ -121,7 +169,13 @@ public partial class MainWindow : Window
         await SendAsync(key.Value);
     }
 
-    private async Task SendAsync(RemoteKey key)
+    private Task SendAsync(RemoteKey key) => DispatchAsync(async (client, endpoint, token) =>
+    {
+        await client.SendAsync(endpoint, key, token);
+        StatusDetail.Text = connectedModel;
+    });
+
+    private async Task DispatchAsync(Func<AdbClient, string, CancellationToken, Task> send)
     {
         var endpoint = connectedEndpoint;
         if (endpoint is null || adb is null || closed.IsCancellationRequested || queuedKeys >= 12)
@@ -134,7 +188,7 @@ public partial class MainWindow : Window
             await connection.WaitAsync(closed.Token);
             acquired = true;
             if (connectedEndpoint == endpoint)
-                await adb.SendAsync(endpoint, key, closed.Token);
+                await send(adb, endpoint, closed.Token);
         }
         catch (OperationCanceledException) when (closed.IsCancellationRequested) { }
         catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException)
@@ -153,6 +207,8 @@ public partial class MainWindow : Window
     {
         connectedEndpoint = endpoint;
         RemotePanel.IsEnabled = endpoint is not null;
+        if (endpoint is null)
+            CloseNumbers();
         StatusText.Text = text;
         StatusDot.Fill = endpoint is null ? WaitingColor : ConnectedColor;
         StatusDetail.Text = detail;

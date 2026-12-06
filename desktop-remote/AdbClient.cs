@@ -10,6 +10,16 @@ internal enum RemoteKey
 {
     Home = 3,
     Back = 4,
+    Digit0 = 7,
+    Digit1,
+    Digit2,
+    Digit3,
+    Digit4,
+    Digit5,
+    Digit6,
+    Digit7,
+    Digit8,
+    Digit9,
     Up = 19,
     Down = 20,
     Left = 21,
@@ -18,10 +28,30 @@ internal enum RemoteKey
     VolumeUp = 24,
     VolumeDown = 25,
     Power = 26,
+    Dashboard = 83,
     PlayPause = 85,
     Mute = 164,
+    Info = 165,
+    ChannelUp = 166,
+    ChannelDown = 167,
+    Guide = 172,
     Settings = 176,
-    Inputs = 178
+    Inputs = 178,
+    Red = 183,
+    Green = 184,
+    Yellow = 185,
+    Blue = 186,
+    VoiceAssist = 231
+}
+
+internal enum TvApp
+{
+    Ivi,
+    Okko,
+    Premier,
+    Wink,
+    TclChannel,
+    VkVideo
 }
 
 internal sealed class AdbClient(string executable)
@@ -128,6 +158,47 @@ internal sealed class AdbClient(string executable)
         var result = await RunAsync(["-s", endpoint, "shell", "input", "keyevent", code], CommandTimeout, cancellationToken);
         if (result.ExitCode != 0)
             throw new InvalidOperationException("Команда не дошла до телевизора. Подключитесь снова.");
+    }
+
+    internal async Task<bool> OpenAppAsync(string endpoint, TvApp app, CancellationToken cancellationToken)
+    {
+        var package = app switch
+        {
+            TvApp.Ivi => "ru.ivi.client",
+            TvApp.Okko => "ru.more.play",
+            TvApp.Premier => "gpm.tnt_premier",
+            TvApp.Wink => "ru.rt.video.app.tv",
+            TvApp.TclChannel => "com.tcl.waterfall.overseas",
+            TvApp.VkVideo => "com.vk.tv",
+            _ => throw new ArgumentOutOfRangeException(nameof(app))
+        };
+        // Some TV launchers register LEANBACK_LAUNCHER without the DEFAULT category.
+        // Resolve that public entry point and launch the component explicitly.
+        var resolve = await RunAsync(
+            ["-s", endpoint, "shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN",
+             "-c", "android.intent.category.LEANBACK_LAUNCHER", "-p", package],
+            CommandTimeout, cancellationToken);
+        if (resolve.ExitCode != 0)
+            throw new InvalidOperationException("Не удалось получить ярлык приложения с телевизора.");
+
+        var prefix = package + "/";
+        var component = resolve.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .LastOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal));
+        if (component is null || component.Length <= prefix.Length ||
+            component[prefix.Length..].Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '$')))
+            return false;
+
+        var result = await RunAsync(["-s", endpoint, "shell", "am", "start", "-n", $"'{component}'"],
+            CommandTimeout, cancellationToken);
+        var message = result.Output + result.Error;
+        if (message.Contains("unable to resolve Intent", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("Error type 3", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("SecurityException", StringComparison.Ordinal))
+            return false;
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException("Команда не дошла до телевизора. Подключитесь снова.");
+
+        return !message.Contains("Error:", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task<Dictionary<string, string>> ListNetworkDevicesAsync(CancellationToken cancellationToken)
