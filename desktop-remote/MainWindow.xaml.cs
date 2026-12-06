@@ -25,10 +25,12 @@ public partial class MainWindow : Window
     private readonly SemaphoreSlim connection = new(1, 1);
     private readonly DispatcherTimer retry = new() { Interval = TimeSpan.FromSeconds(8) };
     private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly HashSet<string> uninstallingPackages = new(StringComparer.Ordinal);
     private AdbClient? adb;
     private string? connectedEndpoint;
     private string[] pinnedPackages = AppPins.Load();
     private TvAppEntry[] installedApps = [];
+    private int installedAppsRevision;
     private int shortcutRows = BaseShortcutRows;
     private int? shortcutRowsWhenCatalogOpened;
     private bool searching;
@@ -198,18 +200,20 @@ public partial class MainWindow : Window
             return;
 
         refreshingApps = true;
+        var revision = installedAppsRevision;
         try
         {
             var packages = adb.GetLaunchablePackagesAsync(endpoint, closed.Token);
             var systemPackages = adb.GetSystemPackagesAsync(endpoint, closed.Token);
-            await Task.WhenAll(packages, systemPackages);
-            if (!closed.IsCancellationRequested && connectedEndpoint == endpoint)
-                SetInstalledApps(await packages, await systemPackages);
+            var userPackages = adb.GetUserPackagesAsync(endpoint, closed.Token);
+            await Task.WhenAll(packages, systemPackages, userPackages);
+            if (!closed.IsCancellationRequested && connectedEndpoint == endpoint && revision == installedAppsRevision)
+                SetInstalledApps(await packages, await systemPackages, await userPackages);
         }
         catch (OperationCanceledException) when (closed.IsCancellationRequested) { }
         catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException)
         {
-            if (connectedEndpoint == endpoint && AppList.Visibility == Visibility.Visible)
+            if (connectedEndpoint == endpoint && revision == installedAppsRevision && AppList.Visibility == Visibility.Visible)
                 ShowNotice("Не удалось обновить список приложений с телевизора.");
         }
         finally
@@ -218,15 +222,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SetInstalledApps(IEnumerable<string> packages, IReadOnlySet<string>? systemPackages = null)
+    private void SetInstalledApps(IEnumerable<string> packages, IReadOnlySet<string>? systemPackages = null,
+        IReadOnlySet<string>? userPackages = null)
     {
         var apps = packages.Select(package => TvApp.ForPackage(package, systemPackages?.Contains(package) == true))
             .OrderBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(app => app.Package, StringComparer.Ordinal).ToArray();
-        if (apps.SequenceEqual(installedApps.Select(entry => entry.App)))
+        if (apps.SequenceEqual(installedApps.Select(entry => entry.App)) &&
+            installedApps.All(entry => entry.IsUserInstalled == (userPackages?.Contains(entry.App.Package) == true)))
             return;
 
-        installedApps = apps.Select(app => new TvAppEntry(app, pinnedPackages.Contains(app.Package))).ToArray();
+        installedApps = apps.Select(app => new TvAppEntry(app, pinnedPackages.Contains(app.Package),
+            userPackages?.Contains(app.Package) == true, uninstallingPackages.Contains(app.Package))).ToArray();
         FilterApps();
         RefreshPinnedApps();
     }
@@ -237,7 +244,7 @@ public partial class MainWindow : Window
             FilterApps();
     }
 
-    private void FilterApps()
+    private void FilterApps(bool resetScroll = true)
     {
         var query = AppSearch.Text.Trim();
         var groups = installedApps.Where(entry => entry.App.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
@@ -246,7 +253,8 @@ public partial class MainWindow : Window
             .Select(group => new TvAppGroup(group.Key, group.ToArray())).ToArray();
         AppListItems.ItemsSource = groups;
         NoMatchingApps.Visibility = groups.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        CatalogScroll.ScrollToTop();
+        if (resetScroll)
+            CatalogScroll.ScrollToTop();
     }
 
     private void RefreshPinnedApps()
@@ -268,18 +276,68 @@ public partial class MainWindow : Window
         var package = entry.App.Package;
         var pinned = !entry.IsPinned;
         string[] updated = pinned ? [package, .. pinnedPackages] : pinnedPackages.Where(saved => saved != package).ToArray();
-        try
-        {
-            AppPins.Save(updated);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        if (!TrySavePins(updated))
         {
             ShowNotice("Не удалось сохранить закреплённые приложения.");
             return;
         }
-        pinnedPackages = updated;
         entry.SetPinned(pinned);
         RefreshPinnedApps();
+    }
+
+    private void UninstallButtonPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount > 1)
+            e.Handled = true;
+    }
+
+    private async void UninstallAppClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: TvAppEntry entry } || !entry.CanUninstall ||
+            !uninstallingPackages.Add(entry.App.Package))
+            return;
+
+        var app = entry.App;
+        entry.SetUninstalling(true);
+        try
+        {
+            await DispatchAsync(async (client, endpoint, token) =>
+            {
+                if (!await client.UninstallAppAsync(endpoint, app.Package, token))
+                {
+                    ShowNotice($"Не удалось удалить «{app.Name}» с телевизора.");
+                    return;
+                }
+
+                installedAppsRevision++;
+                installedApps = installedApps.Where(item => item.App.Package != app.Package).ToArray();
+                var pinsSaved = !pinnedPackages.Contains(app.Package) ||
+                    TrySavePins(pinnedPackages.Where(package => package != app.Package).ToArray());
+                FilterApps(resetScroll: false);
+                RefreshPinnedApps();
+                ShowNotice(pinsSaved ? $"Приложение «{app.Name}» удалено."
+                    : $"Приложение «{app.Name}» удалено. Не удалось сохранить список закреплений.");
+            });
+        }
+        finally
+        {
+            uninstallingPackages.Remove(app.Package);
+            installedApps.FirstOrDefault(item => item.App.Package == app.Package)?.SetUninstalling(false);
+        }
+    }
+
+    private bool TrySavePins(string[] updated)
+    {
+        try
+        {
+            AppPins.Save(updated);
+            pinnedPackages = updated;
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private async void EnableVpnClicked(object sender, RoutedEventArgs e) => await DispatchAsync(async (client, endpoint, token) =>

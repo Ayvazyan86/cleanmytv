@@ -82,11 +82,17 @@ internal sealed record TvAppGroup(TvAppCategory Category, TvAppEntry[] Entries)
     };
 }
 
-internal sealed class TvAppEntry(TvApp app, bool pinned) : INotifyPropertyChanged
+internal sealed class TvAppEntry(TvApp app, bool pinned, bool userInstalled, bool uninstalling) : INotifyPropertyChanged
 {
+    private bool isUninstalling = uninstalling;
+
     public TvApp App { get; } = app;
     public bool IsPinned { get; private set; } = pinned;
     public string PinAction => IsPinned ? $"Открепить {App.Name}" : $"Закрепить {App.Name}";
+    public bool IsUserInstalled { get; } = userInstalled;
+    public bool CanUninstall => IsUserInstalled && !isUninstalling;
+    public string UninstallAction => isUninstalling ? $"Удаляется {App.Name}"
+        : IsUserInstalled ? $"Удалить {App.Name} с телевизора" : $"Удаление {App.Name} недоступно";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -95,6 +101,13 @@ internal sealed class TvAppEntry(TvApp app, bool pinned) : INotifyPropertyChange
         IsPinned = value;
         PropertyChanged?.Invoke(this, new(nameof(IsPinned)));
         PropertyChanged?.Invoke(this, new(nameof(PinAction)));
+    }
+
+    internal void SetUninstalling(bool value)
+    {
+        isUninstalling = value;
+        PropertyChanged?.Invoke(this, new(nameof(CanUninstall)));
+        PropertyChanged?.Invoke(this, new(nameof(UninstallAction)));
     }
 }
 

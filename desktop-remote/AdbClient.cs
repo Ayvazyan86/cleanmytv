@@ -53,6 +53,7 @@ internal sealed class AdbClient(string executable)
     private const string StandardLauncherCategory = "android.intent.category.LAUNCHER";
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(7);
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan UninstallTimeout = TimeSpan.FromSeconds(25);
 
     internal static AdbClient Find()
     {
@@ -232,15 +233,44 @@ internal sealed class AdbClient(string executable)
             .Distinct(StringComparer.Ordinal).ToArray();
     }
 
-    internal async Task<HashSet<string>> GetSystemPackagesAsync(string endpoint, CancellationToken cancellationToken)
+    internal Task<HashSet<string>> GetSystemPackagesAsync(string endpoint, CancellationToken cancellationToken) =>
+        GetPackagesAsync(endpoint, "-s", "current", cancellationToken);
+
+    internal Task<HashSet<string>> GetUserPackagesAsync(string endpoint, CancellationToken cancellationToken) =>
+        GetPackagesAsync(endpoint, "-3", "current", cancellationToken);
+
+    private async Task<HashSet<string>> GetPackagesAsync(
+        string endpoint, string filter, string user, CancellationToken cancellationToken)
     {
-        var result = await RunAsync(["-s", endpoint, "shell", "pm", "list", "packages", "-s", "--user", "current"],
+        var result = await RunAsync(["-s", endpoint, "shell", "pm", "list", "packages", filter, "--user", user],
             CommandTimeout, cancellationToken);
         return result.ExitCode == 0
             ? result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Where(line => line.StartsWith("package:", StringComparison.Ordinal))
                 .Select(line => line["package:".Length..]).Where(TvApp.IsPackageName).ToHashSet(StringComparer.Ordinal)
             : new(StringComparer.Ordinal);
+    }
+
+    internal async Task<bool> UninstallAppAsync(string endpoint, string package, CancellationToken cancellationToken)
+    {
+        if (!TvApp.IsPackageName(package))
+            return false;
+
+        var profile = await RunAsync(["-s", endpoint, "shell", "am", "get-current-user"],
+            CommandTimeout, cancellationToken);
+        if (profile.ExitCode != 0 ||
+            !int.TryParse(profile.Output.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var userId))
+            return false;
+
+        var user = userId.ToString(CultureInfo.InvariantCulture);
+        var userPackages = await GetPackagesAsync(endpoint, "-3", user, cancellationToken);
+        if (!userPackages.Contains(package))
+            return false;
+
+        var result = await RunAsync(["-s", endpoint, "shell", "pm", "uninstall", "--user", user, package],
+            UninstallTimeout, cancellationToken);
+        return result.ExitCode == 0 &&
+            result.Output.Split('\n', StringSplitOptions.TrimEntries).Contains("Success", StringComparer.Ordinal);
     }
 
     internal async Task<bool> OpenAppAsync(string endpoint, string package, CancellationToken cancellationToken)
