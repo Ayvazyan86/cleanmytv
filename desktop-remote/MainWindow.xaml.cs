@@ -10,6 +10,15 @@ namespace TclRemote;
 
 public partial class MainWindow : Window
 {
+    private const double RemoteWidth = 382;
+    private const double RemoteHeight = 742;
+    private const double CatalogWidth = 700;
+    private const double CatalogHeight = 900;
+    private const double ShortcutRowHeight = 48;
+    private const int ShortcutsPerRow = 3;
+    private const int BaseShortcutRows = 2;
+    private const double ScreenMargin = 6;
+
     private static readonly string SettingsPath = Path.Combine(AppContext.BaseDirectory, "tv-address.txt");
     private static readonly Brush ConnectedColor = new SolidColorBrush(Color.FromRgb(115, 214, 144));
     private static readonly Brush WaitingColor = new SolidColorBrush(Color.FromRgb(232, 179, 107));
@@ -21,6 +30,7 @@ public partial class MainWindow : Window
     private string? connectedEndpoint;
     private string[] pinnedPackages = AppPins.Load();
     private TvAppEntry[] installedApps = [];
+    private int shortcutRows = BaseShortcutRows;
     private bool searching;
     private bool refreshingApps;
     private int queuedCommands;
@@ -35,16 +45,31 @@ public partial class MainWindow : Window
 
     private async void WindowLoaded(object sender, RoutedEventArgs e)
     {
-        var area = SystemParameters.WorkArea;
-        var scale = Math.Min((area.Width - 12) / Width, (area.Height - 12) / Height);
-        if (scale is > 0 and < 1)
-        {
-            Width *= scale;
-            Height *= scale;
-            Left = area.Left + (area.Width - Width) / 2;
-            Top = area.Top + (area.Height - Height) / 2;
-        }
+        FitWindowToScreen();
         await SearchAsync();
+    }
+
+    private void FitWindowToScreen()
+    {
+        if (!IsLoaded)
+            return;
+
+        var area = MonitorWorkArea.For(this);
+        var catalogOpen = AppList.Visibility == Visibility.Visible;
+        var preferredHeight = catalogOpen ? CatalogHeight : RemoteHeight + (shortcutRows - BaseShortcutRows) * ShortcutRowHeight;
+        var availableWidth = area.Width - ScreenMargin * 2;
+        var availableHeight = area.Height - ScreenMargin * 2;
+        var width = Math.Min(catalogOpen ? CatalogWidth : RemoteWidth, availableWidth);
+        var height = Math.Min(preferredHeight, availableHeight);
+        var left = double.IsFinite(Left) ? Left + (Width - width) / 2 : area.Left + (area.Width - width) / 2;
+        var top = double.IsFinite(Top) ? Top : area.Top + (area.Height - height) / 2;
+        var minLeft = area.Left + ScreenMargin;
+        var minTop = area.Top + ScreenMargin;
+
+        Width = width;
+        Height = height;
+        Left = Math.Clamp(left, minLeft, minLeft + (availableWidth - width));
+        Top = Math.Clamp(top, minTop, minTop + (availableHeight - height));
     }
 
     private void WindowClosed(object? sender, EventArgs e)
@@ -57,7 +82,10 @@ public partial class MainWindow : Window
     private void TitleBarDragged(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount == 1 && e.LeftButton == MouseButtonState.Pressed)
+        {
             DragMove();
+            FitWindowToScreen();
+        }
     }
 
     private void MinimizeClicked(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -172,9 +200,11 @@ public partial class MainWindow : Window
         refreshingApps = true;
         try
         {
-            var packages = await adb.GetLaunchablePackagesAsync(endpoint, closed.Token);
+            var packages = adb.GetLaunchablePackagesAsync(endpoint, closed.Token);
+            var systemPackages = adb.GetSystemPackagesAsync(endpoint, closed.Token);
+            await Task.WhenAll(packages, systemPackages);
             if (!closed.IsCancellationRequested && connectedEndpoint == endpoint)
-                SetInstalledApps(packages);
+                SetInstalledApps(await packages, await systemPackages);
         }
         catch (OperationCanceledException) when (closed.IsCancellationRequested) { }
         catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException)
@@ -188,11 +218,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SetInstalledApps(IEnumerable<string> packages)
+    private void SetInstalledApps(IEnumerable<string> packages, IReadOnlySet<string>? systemPackages = null)
     {
-        var apps = packages.Select(TvApp.ForPackage).OrderBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
+        var apps = packages.Select(package => TvApp.ForPackage(package, systemPackages?.Contains(package) == true))
+            .OrderBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(app => app.Package, StringComparer.Ordinal).ToArray();
-        if (apps.Select(app => app.Package).SequenceEqual(installedApps.Select(entry => entry.App.Package)))
+        if (apps.SequenceEqual(installedApps.Select(entry => entry.App)))
             return;
 
         installedApps = apps.Select(app => new TvAppEntry(app, pinnedPackages.Contains(app.Package))).ToArray();
@@ -209,10 +240,13 @@ public partial class MainWindow : Window
     private void FilterApps()
     {
         var query = AppSearch.Text.Trim();
-        var matches = installedApps.Where(entry => entry.App.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || entry.App.Package.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-        AppListItems.ItemsSource = matches;
-        NoMatchingApps.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var groups = installedApps.Where(entry => entry.App.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+                || entry.App.Package.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(entry => entry.App.Category).OrderBy(group => group.Key)
+            .Select(group => new TvAppGroup(group.Key, group.ToArray())).ToArray();
+        AppListItems.ItemsSource = groups;
+        NoMatchingApps.Visibility = groups.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        CatalogScroll.ScrollToTop();
     }
 
     private void RefreshPinnedApps()
@@ -221,6 +255,9 @@ public partial class MainWindow : Window
         var shortcuts = pinnedPackages.Select(package => appsByPackage.GetValueOrDefault(package)).OfType<TvApp>().ToArray();
         PinnedAppItems.ItemsSource = shortcuts;
         EmptyPins.Visibility = shortcuts.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        shortcutRows = Math.Max(BaseShortcutRows, (shortcuts.Length + ShortcutsPerRow - 1) / ShortcutsPerRow);
+        if (AppList.Visibility != Visibility.Visible)
+            FitWindowToScreen();
     }
 
     private void TogglePinClicked(object sender, RoutedEventArgs e)
@@ -243,8 +280,6 @@ public partial class MainWindow : Window
         pinnedPackages = updated;
         entry.SetPinned(pinned);
         RefreshPinnedApps();
-        if (pinned)
-            PinnedAppScroll.ScrollToTop();
     }
 
     private async void EnableVpnClicked(object sender, RoutedEventArgs e) => await DispatchAsync(async (client, endpoint, token) =>
@@ -258,7 +293,10 @@ public partial class MainWindow : Window
     private void OpenAppsClicked(object sender, RoutedEventArgs e)
     {
         AppSearch.Clear();
+        CatalogScroll.ScrollToTop();
         ShowOverlay(AppList, AppSearch);
+        RemoteSurface.Visibility = Visibility.Collapsed;
+        FitWindowToScreen();
         _ = RefreshInstalledAppsAsync();
     }
 
@@ -274,11 +312,15 @@ public partial class MainWindow : Window
 
     private void CloseOverlay()
     {
+        var catalogOpen = AppList.Visibility == Visibility.Visible;
         var restoreFocusTo = NumberPad.Visibility == Visibility.Visible ? NumberButton
-            : AppList.Visibility == Visibility.Visible ? AppsButton : null;
+            : catalogOpen ? AppsButton : null;
         NumberPad.Visibility = Visibility.Collapsed;
         AppList.Visibility = Visibility.Collapsed;
+        RemoteSurface.Visibility = Visibility.Visible;
         RemotePanel.IsEnabled = connectedEndpoint is not null;
+        if (catalogOpen)
+            FitWindowToScreen();
         if (restoreFocusTo is not null && connectedEndpoint is not null)
             Keyboard.Focus(restoreFocusTo);
     }

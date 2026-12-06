@@ -232,6 +232,17 @@ internal sealed class AdbClient(string executable)
             .Distinct(StringComparer.Ordinal).ToArray();
     }
 
+    internal async Task<HashSet<string>> GetSystemPackagesAsync(string endpoint, CancellationToken cancellationToken)
+    {
+        var result = await RunAsync(["-s", endpoint, "shell", "pm", "list", "packages", "-s", "--user", "current"],
+            CommandTimeout, cancellationToken);
+        return result.ExitCode == 0
+            ? result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(line => line.StartsWith("package:", StringComparison.Ordinal))
+                .Select(line => line["package:".Length..]).Where(TvApp.IsPackageName).ToHashSet(StringComparer.Ordinal)
+            : new(StringComparer.Ordinal);
+    }
+
     internal async Task<bool> OpenAppAsync(string endpoint, string package, CancellationToken cancellationToken)
     {
         if (!TvApp.IsPackageName(package))
