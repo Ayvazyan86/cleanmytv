@@ -176,7 +176,7 @@ public partial class MainWindow : Window
         if (sender is not ButtonBase { Tag: string value } || !Enum.TryParse<RemoteKey>(value, out var key))
             return;
 
-        if (sender is DirectionRepeatButton { IsRepeating: true } && (!IsActive || queuedCommands > 0))
+        if (sender is RemoteRepeatButton { IsRepeating: true } && (!IsActive || queuedCommands > 0))
             return;
 
         await SendAsync(key);
