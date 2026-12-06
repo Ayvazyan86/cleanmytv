@@ -49,6 +49,7 @@ internal sealed record TvApp(string Package, string Name, TvAppCategory Category
         new("com.tcl.guard", "Защита TCL", TvAppCategory.System),
         new("com.alphainventor.filemanager", "Файловый менеджер"),
         new("com.internet.tvbrowser", "TV Browser"),
+        new("com.phlox.tvwebbrowser", "TV Bro"),
         new("com.spocky.projengmenu", "Projectivy Launcher", TvAppCategory.Launchers),
         new("io.github.wingedpanther.cleanmytv.home", "CleanMyTV Home", TvAppCategory.Launchers),
         new("io.github.wingedpanther.openshelf", "OpenShelf", TvAppCategory.Launchers),

@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TCL-Remote</AssemblyName>
     <RootNamespace>TclRemote</RootNamespace>
-    <Version>3.5.0</Version>
+    <Version>3.5.1</Version>
     <ApplicationIcon>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', '$(Configuration)', '$(TargetFramework)', 'TCL-Remote.ico'))</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
