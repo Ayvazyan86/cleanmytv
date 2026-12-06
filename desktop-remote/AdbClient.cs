@@ -44,27 +44,13 @@ internal enum RemoteKey
     VoiceAssist = 231
 }
 
-internal enum TvApp
-{
-    Kinopoisk,
-    Kion,
-    Start,
-    Amediateka,
-    Rutube,
-    Incy,
-    Ivi,
-    Okko,
-    Premier,
-    Wink,
-    TclChannel,
-    VkVideo
-}
-
 internal sealed record Television(string Endpoint, string Name);
 internal sealed record TvSearchResult(Television[] Devices, bool NeedsAuthorization);
 
 internal sealed class AdbClient(string executable)
 {
+    private const string TvLauncherCategory = "android.intent.category.LEANBACK_LAUNCHER";
+    private const string StandardLauncherCategory = "android.intent.category.LAUNCHER";
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(7);
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
 
@@ -236,28 +222,27 @@ internal sealed class AdbClient(string executable)
             throw new InvalidOperationException("Команда не дошла до телевизора. Подключитесь снова.");
     }
 
-    internal async Task<bool> OpenAppAsync(string endpoint, TvApp app, CancellationToken cancellationToken)
+    internal async Task<string[]> GetLaunchablePackagesAsync(string endpoint, CancellationToken cancellationToken)
     {
-        var package = app switch
-        {
-            TvApp.Kinopoisk => "ru.kinopoisk.tv",
-            TvApp.Kion => "ru.mts.mtstv",
-            TvApp.Start => "ru.start.androidmobile",
-            TvApp.Amediateka => "ru.amediateka",
-            TvApp.Rutube => "rtb.mobile.android",
-            TvApp.Incy => "llc.itdev.incy",
-            TvApp.Ivi => "ru.ivi.client",
-            TvApp.Okko => "ru.more.play",
-            TvApp.Premier => "gpm.tnt_premier",
-            TvApp.Wink => "ru.rt.video.app.tv",
-            TvApp.TclChannel => "com.tcl.waterfall.overseas",
-            TvApp.VkVideo => "com.vk.tv",
-            _ => throw new ArgumentOutOfRangeException(nameof(app))
-        };
+        var activities = await Task.WhenAll(
+            QueryLauncherAsync(endpoint, TvLauncherCategory, cancellationToken),
+            QueryLauncherAsync(endpoint, StandardLauncherCategory, cancellationToken));
+        return activities.SelectMany(components => components)
+            .Select(component => component[..component.IndexOf('/')])
+            .Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    internal async Task<bool> OpenAppAsync(string endpoint, string package, CancellationToken cancellationToken)
+    {
+        if (!TvApp.IsPackageName(package))
+            return false;
+
         // Some TV launchers register LEANBACK_LAUNCHER without the DEFAULT category.
         // Resolve that public entry point and launch the component explicitly.
-        var component = await ResolveAppAsync(endpoint, package, "android.intent.category.LEANBACK_LAUNCHER", cancellationToken)
-            ?? await ResolveAppAsync(endpoint, package, "android.intent.category.LAUNCHER", cancellationToken);
+        var component = await ResolveAppAsync(endpoint, package, TvLauncherCategory, cancellationToken)
+            ?? await ResolveAppAsync(endpoint, package, StandardLauncherCategory, cancellationToken)
+            ?? (await QueryLauncherAsync(endpoint, TvLauncherCategory, cancellationToken, package)).FirstOrDefault()
+            ?? (await QueryLauncherAsync(endpoint, StandardLauncherCategory, cancellationToken, package)).FirstOrDefault();
         if (component is null)
             return false;
 
@@ -268,29 +253,53 @@ internal sealed class AdbClient(string executable)
         StartActivityAsync(endpoint, ["-a", "android.intent.action.VIEW", "-d", "incy://connect", "-p", "llc.itdev.incy"],
             cancellationToken);
 
+    private async Task<string[]> QueryLauncherAsync(
+        string endpoint, string category, CancellationToken cancellationToken, string? package = null)
+    {
+        var arguments = new List<string>
+        {
+            "-s", endpoint, "shell", "cmd", "package", "query-activities", "--user", "current",
+            "--components", "-a", "android.intent.action.MAIN", "-c", category
+        };
+        if (package is not null)
+            arguments.AddRange(["-p", package]);
+
+        var result = await RunAsync([.. arguments], CommandTimeout, cancellationToken);
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException("Не удалось получить список приложений с телевизора.");
+
+        return result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(component => IsLauncherComponent(component, package)).ToArray();
+    }
+
     private async Task<string?> ResolveAppAsync(
         string endpoint, string package, string category, CancellationToken cancellationToken)
     {
         var resolve = await RunAsync(
-            ["-s", endpoint, "shell", "cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN",
+            ["-s", endpoint, "shell", "cmd", "package", "resolve-activity", "--user", "current", "--brief", "-a", "android.intent.action.MAIN",
              "-c", category, "-p", package],
             CommandTimeout, cancellationToken);
         if (resolve.ExitCode != 0)
             throw new InvalidOperationException("Не удалось получить ярлык приложения с телевизора.");
 
-        var prefix = package + "/";
-        var component = resolve.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .LastOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal));
-        if (component is null || component.Length <= prefix.Length ||
-            component[prefix.Length..].Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '_' or '$')))
-            return null;
+        return resolve.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .LastOrDefault(component => IsLauncherComponent(component, package));
+    }
 
-        return component;
+    private static bool IsLauncherComponent(string component, string? expectedPackage)
+    {
+        var slash = component.IndexOf('/');
+        if (slash <= 0 || slash == component.Length - 1)
+            return false;
+
+        var package = component[..slash];
+        return (expectedPackage is null || package == expectedPackage) && TvApp.IsPackageName(package) &&
+            component[(slash + 1)..].All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '_' or '$');
     }
 
     private async Task<bool> StartActivityAsync(string endpoint, string[] arguments, CancellationToken cancellationToken)
     {
-        var result = await RunAsync(["-s", endpoint, "shell", "am", "start", .. arguments],
+        var result = await RunAsync(["-s", endpoint, "shell", "am", "start", "--user", "current", .. arguments],
             CommandTimeout, cancellationToken);
         var message = result.Output + result.Error;
         if (message.Contains("unable to resolve Intent", StringComparison.OrdinalIgnoreCase)

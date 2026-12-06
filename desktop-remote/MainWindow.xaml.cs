@@ -19,12 +19,16 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private AdbClient? adb;
     private string? connectedEndpoint;
+    private string[] pinnedPackages = AppPins.Load();
+    private TvAppEntry[] installedApps = [];
     private bool searching;
+    private bool refreshingApps;
     private int queuedCommands;
 
     public MainWindow()
     {
         InitializeComponent();
+        SetInstalledApps(TvApp.InitialPackages);
         retry.Tick += async (_, _) => await SearchAsync();
         noticeTimer.Tick += (_, _) => ClearNotice();
     }
@@ -133,6 +137,7 @@ public partial class MainWindow : Window
         UpdateStatus("Подключён", television.Name, connected: true);
         RemotePanel.IsEnabled = true;
         Keyboard.Focus(OkButton);
+        _ = RefreshInstalledAppsAsync();
     }
 
     private async void RemoteKeyClicked(object sender, RoutedEventArgs e)
@@ -143,17 +148,103 @@ public partial class MainWindow : Window
 
     private async void OpenAppClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string value, Content: string label }
-            || !Enum.TryParse<TvApp>(value, out var app))
+        if (sender is not Button { Tag: TvApp app })
             return;
 
         await DispatchAsync(async (client, endpoint, token) =>
         {
-            if (await client.OpenAppAsync(endpoint, app, token))
+            if (await client.OpenAppAsync(endpoint, app.Package, token))
                 CloseOverlay();
             else
-                ShowNotice($"Приложение «{label}» недоступно на телевизоре.");
+            {
+                ShowNotice($"Приложение «{app.Name}» недоступно на телевизоре.");
+                _ = RefreshInstalledAppsAsync();
+            }
         });
+    }
+
+    private async Task RefreshInstalledAppsAsync()
+    {
+        var endpoint = connectedEndpoint;
+        if (adb is null || endpoint is null || refreshingApps || closed.IsCancellationRequested)
+            return;
+
+        refreshingApps = true;
+        try
+        {
+            var packages = await adb.GetLaunchablePackagesAsync(endpoint, closed.Token);
+            if (!closed.IsCancellationRequested && connectedEndpoint == endpoint)
+                SetInstalledApps(packages);
+        }
+        catch (OperationCanceledException) when (closed.IsCancellationRequested) { }
+        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException)
+        {
+            if (connectedEndpoint == endpoint && AppList.Visibility == Visibility.Visible)
+                ShowNotice("Не удалось обновить список приложений с телевизора.");
+        }
+        finally
+        {
+            refreshingApps = false;
+        }
+    }
+
+    private void SetInstalledApps(IEnumerable<string> packages)
+    {
+        var apps = packages.Select(TvApp.ForPackage).OrderBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(app => app.Package, StringComparer.Ordinal).ToArray();
+        if (apps.Select(app => app.Package).SequenceEqual(installedApps.Select(entry => entry.App.Package)))
+            return;
+
+        installedApps = apps.Select(app => new TvAppEntry(app, pinnedPackages.Contains(app.Package))).ToArray();
+        FilterApps();
+        RefreshPinnedApps();
+    }
+
+    private void AppSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        if (AppListItems is not null)
+            FilterApps();
+    }
+
+    private void FilterApps()
+    {
+        var query = AppSearch.Text.Trim();
+        var matches = installedApps.Where(entry => entry.App.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || entry.App.Package.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
+        AppListItems.ItemsSource = matches;
+        NoMatchingApps.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RefreshPinnedApps()
+    {
+        var appsByPackage = installedApps.ToDictionary(entry => entry.App.Package, entry => entry.App, StringComparer.Ordinal);
+        var shortcuts = pinnedPackages.Select(package => appsByPackage.GetValueOrDefault(package)).OfType<TvApp>().ToArray();
+        PinnedAppItems.ItemsSource = shortcuts;
+        EmptyPins.Visibility = shortcuts.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void TogglePinClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: TvAppEntry entry })
+            return;
+
+        var package = entry.App.Package;
+        var pinned = !entry.IsPinned;
+        string[] updated = pinned ? [package, .. pinnedPackages] : pinnedPackages.Where(saved => saved != package).ToArray();
+        try
+        {
+            AppPins.Save(updated);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            ShowNotice("Не удалось сохранить закреплённые приложения.");
+            return;
+        }
+        pinnedPackages = updated;
+        entry.SetPinned(pinned);
+        RefreshPinnedApps();
+        if (pinned)
+            PinnedAppScroll.ScrollToTop();
     }
 
     private async void EnableVpnClicked(object sender, RoutedEventArgs e) => await DispatchAsync(async (client, endpoint, token) =>
@@ -164,16 +255,21 @@ public partial class MainWindow : Window
 
     private void OpenNumbersClicked(object sender, RoutedEventArgs e) => ShowOverlay(NumberPad, FirstDigit);
 
-    private void OpenAppsClicked(object sender, RoutedEventArgs e) => ShowOverlay(AppList, FirstApp);
+    private void OpenAppsClicked(object sender, RoutedEventArgs e)
+    {
+        AppSearch.Clear();
+        ShowOverlay(AppList, AppSearch);
+        _ = RefreshInstalledAppsAsync();
+    }
 
     private void CloseOverlayClicked(object sender, RoutedEventArgs e) => CloseOverlay();
 
-    private void ShowOverlay(FrameworkElement overlay, Button firstButton)
+    private void ShowOverlay(FrameworkElement overlay, IInputElement firstControl)
     {
         ClearNotice();
         overlay.Visibility = Visibility.Visible;
         RemotePanel.IsEnabled = false;
-        Keyboard.Focus(firstButton);
+        Keyboard.Focus(firstControl);
     }
 
     private void CloseOverlay()

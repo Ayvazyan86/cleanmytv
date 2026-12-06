@@ -7,6 +7,27 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TCL-Remote</AssemblyName>
     <RootNamespace>TclRemote</RootNamespace>
-    <Version>3.0.0</Version>
+    <Version>3.1.0</Version>
+    <ApplicationIcon>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', '$(Configuration)', '$(TargetFramework)', 'TCL-Remote.ico'))</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="$(ApplicationIcon)" Link="TCL-Remote.ico" />
+  </ItemGroup>
+  <UsingTask TaskName="DecodeRemoteIcon" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <IconSource ParameterType="System.String" Required="true" />
+      <IconOutput ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        System.IO.File.WriteAllBytes(IconOutput, System.Convert.FromBase64String(System.IO.File.ReadAllText(IconSource)));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="PrepareRemoteIcon" BeforeTargets="PrepareForBuild"
+          Inputs="TCL-Remote.ico.base64" Outputs="$(ApplicationIcon)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(ApplicationIcon)'))" />
+    <DecodeRemoteIcon IconSource="$(MSBuildProjectDirectory)/TCL-Remote.ico.base64" IconOutput="$(ApplicationIcon)" />
+  </Target>
 </Project>
