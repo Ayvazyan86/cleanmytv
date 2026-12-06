@@ -12,18 +12,16 @@ internal enum TvAppCategory
     System
 }
 
-internal sealed record TvApp(
-    string Package, string Name, TvAppCategory Category = TvAppCategory.Apps,
-    string Background = "#25262A", string Border = "#4A4B50")
+internal sealed record TvApp(string Package, string Name, TvAppCategory Category = TvAppCategory.Apps)
 {
     private static readonly TvApp[] OriginalShortcuts =
     [
-        new("ru.kinopoisk.tv", "Кинопоиск", TvAppCategory.Media, "#302018", "#9B5E34"),
-        new("ru.mts.mtstv", "KION", TvAppCategory.Media, "#301C2A", "#945477"),
-        new("ru.start.androidmobile", "START", TvAppCategory.Media, "#341F20", "#995252"),
-        new("ru.amediateka", "AMEDIATEKA", TvAppCategory.Media, "#261F33", "#765699"),
-        new("rtb.mobile.android", "RUTUBE", TvAppCategory.Media, "#182637", "#4C739F"),
-        new("llc.itdev.incy", "INCY", Background: "#1B2B25", Border: "#507761"),
+        new("ru.kinopoisk.tv", "Кинопоиск", TvAppCategory.Media),
+        new("ru.mts.mtstv", "KION", TvAppCategory.Media),
+        new("ru.start.androidmobile", "START", TvAppCategory.Media),
+        new("ru.amediateka", "AMEDIATEKA", TvAppCategory.Media),
+        new("rtb.mobile.android", "RUTUBE", TvAppCategory.Media),
+        new("llc.itdev.incy", "INCY"),
         new("ru.ivi.client", "Иви", TvAppCategory.Media),
         new("ru.more.play", "Okko", TvAppCategory.Media),
         new("gpm.tnt_premier", "PREMIER", TvAppCategory.Media),
@@ -34,7 +32,7 @@ internal sealed record TvApp(
 
     private static readonly Dictionary<string, TvApp> Catalog = OriginalShortcuts.Concat(
     [
-        new("com.google.android.youtube.tv", "YouTube", TvAppCategory.Media, "#341F20", "#995252"),
+        new("com.google.android.youtube.tv", "YouTube", TvAppCategory.Media),
         new("com.google.android.youtube.tvmusic", "YouTube Music", TvAppCategory.Media),
         new("com.android.tv.settings", "Настройки ТВ", TvAppCategory.System),
         new("com.android.vending", "Google Play Маркет"),
