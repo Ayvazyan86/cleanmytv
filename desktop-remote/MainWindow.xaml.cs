@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         closed.Cancel();
         retry.Stop();
         noticeTimer.Stop();
+        DisposeTrayIcon();
     }
 
     private void TitleBarDragged(object sender, MouseButtonEventArgs e)
@@ -419,6 +420,16 @@ public partial class MainWindow : Window
 
     private async void RemoteShortcut(object sender, KeyEventArgs e)
     {
+        if (ClosePrompt.Visibility == Visibility.Visible)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                DismissClosePrompt();
+            }
+            return;
+        }
+
         if (NumberPad.Visibility == Visibility.Visible || AppList.Visibility == Visibility.Visible)
         {
             if (e.Key == Key.Escape)

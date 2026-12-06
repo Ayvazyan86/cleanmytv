@@ -3,11 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:TclRemote"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Пульт TCL 3.7.1" Width="382" Height="742" ResizeMode="NoResize" Icon="TCL-Remote.ico"
+        Title="Пульт TCL 3.8" Width="382" Height="742" ResizeMode="NoResize" Icon="TCL-Remote.ico"
         WindowStyle="None" Background="#141416"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         FontFamily="Segoe UI" Foreground="#F6EFDF"
-        Loaded="WindowLoaded" Closed="WindowClosed" PreviewKeyDown="RemoteShortcut">
+        Loaded="WindowLoaded" Closing="WindowClosing" Closed="WindowClosed" PreviewKeyDown="RemoteShortcut">
   <shell:WindowChrome.WindowChrome>
     <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="0" CornerRadius="21"
                         GlassFrameThickness="0" UseAeroCaptionButtons="False" />
@@ -341,7 +341,7 @@
   </Window.Resources>
 
   <Grid>
-    <Border CornerRadius="23" BorderBrush="#5A5B60" BorderThickness="1"
+    <Border x:Name="WindowBody" CornerRadius="23" BorderBrush="#5A5B60" BorderThickness="1"
             Background="#141416" Margin="1">
       <Border Margin="4" Padding="12,8" CornerRadius="19" BorderBrush="#35363B" BorderThickness="1">
         <Border.Background>
@@ -507,7 +507,10 @@
                     <DataTemplate>
                       <Button Content="{Binding}" Tag="{Binding}" AutomationProperties.Name="{Binding Name}"
                               ToolTip="{Binding Name}" ContentTemplate="{StaticResource AppLabel}"
-                              Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                              Style="{StaticResource AppButton}" Click="OpenAppClicked" AllowDrop="True"
+                              PreviewMouseLeftButtonDown="PinnedAppMouseDown" PreviewMouseLeftButtonUp="PinnedAppMouseUp"
+                              PreviewMouseMove="PinnedAppMouseMove" DragOver="PinnedAppDragOver"
+                              DragLeave="PinnedAppDragLeave" Drop="PinnedAppDrop" />
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -681,5 +684,18 @@
         </Grid>
       </Border>
     </Border>
+    <Grid x:Name="ClosePrompt" Visibility="Collapsed" Background="#B8141416"
+          KeyboardNavigation.TabNavigation="Cycle">
+      <Border Style="{StaticResource OverlayCard}">
+        <StackPanel>
+          <TextBlock Text="Закрыть пульт?" FontSize="20" FontWeight="SemiBold" Margin="4,0,4,10" />
+          <Button x:Name="HideToTrayButton" Content="Свернуть в область уведомлений"
+                  Background="#372D23" BorderBrush="#957449"
+                  Style="{StaticResource PrimaryButton}" Click="HideToTrayClicked" />
+          <Button Content="Закрыть полностью" Style="{StaticResource ControlButton}" Click="ExitClicked" />
+          <Button Content="Отмена" Style="{StaticResource SecondaryButton}" Click="CancelCloseClicked" />
+        </StackPanel>
+      </Border>
+    </Grid>
   </Grid>
 </Window>
