@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -10,81 +11,128 @@ namespace TclRemote;
 public partial class MainWindow : Window
 {
     private static readonly string SettingsPath = Path.Combine(AppContext.BaseDirectory, "tv-address.txt");
-    private static readonly Brush ConnectedColor = new SolidColorBrush(Color.FromRgb(121, 218, 172));
-    private static readonly Brush WaitingColor = new SolidColorBrush(Color.FromRgb(231, 190, 120));
+    private static readonly Brush ConnectedColor = new SolidColorBrush(Color.FromRgb(115, 214, 144));
+    private static readonly Brush WaitingColor = new SolidColorBrush(Color.FromRgb(232, 179, 107));
     private readonly CancellationTokenSource closed = new();
     private readonly SemaphoreSlim connection = new(1, 1);
+    private readonly DispatcherTimer retry = new() { Interval = TimeSpan.FromSeconds(8) };
+    private readonly DispatcherTimer noticeTimer = new() { Interval = TimeSpan.FromSeconds(5) };
     private AdbClient? adb;
     private string? connectedEndpoint;
-    private string? connectedModel;
-    private bool connecting;
-    private int queuedKeys;
+    private bool searching;
+    private int queuedCommands;
 
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        retry.Tick += async (_, _) => await SearchAsync();
+        noticeTimer.Tick += (_, _) => ClearNotice();
+    }
 
     private async void WindowLoaded(object sender, RoutedEventArgs e)
     {
-        TvAddress.Text = ReadAddress();
-        await ConnectAsync(findExisting: true);
+        var area = SystemParameters.WorkArea;
+        var scale = Math.Min((area.Width - 12) / Width, (area.Height - 12) / Height);
+        if (scale is > 0 and < 1)
+        {
+            Width *= scale;
+            Height *= scale;
+            Left = area.Left + (area.Width - Width) / 2;
+            Top = area.Top + (area.Height - Height) / 2;
+        }
+        await SearchAsync();
     }
 
-    private void WindowClosed(object? sender, EventArgs e) => closed.Cancel();
-
-    private async void ConnectClicked(object sender, RoutedEventArgs e) => await ConnectAsync(findExisting: false);
-
-    private async void AddressKeyDown(object sender, KeyEventArgs e)
+    private void WindowClosed(object? sender, EventArgs e)
     {
-        if (e.Key != Key.Enter)
-            return;
-
-        e.Handled = true;
-        await ConnectAsync(findExisting: false);
+        closed.Cancel();
+        retry.Stop();
+        noticeTimer.Stop();
     }
 
-    private async Task ConnectAsync(bool findExisting)
+    private void TitleBarDragged(object sender, MouseButtonEventArgs e)
     {
-        if (connecting || closed.IsCancellationRequested)
+        if (e.ClickCount == 1 && e.LeftButton == MouseButtonState.Pressed)
+            DragMove();
+    }
+
+    private void MinimizeClicked(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void CloseClicked(object sender, RoutedEventArgs e) => Close();
+
+    private async void SearchClicked(object sender, RoutedEventArgs e) => await SearchAsync();
+
+    private async Task SearchAsync()
+    {
+        if (searching || connectedEndpoint is not null || closed.IsCancellationRequested)
             return;
 
-        connecting = true;
-        ConnectButton.IsEnabled = false;
-        UpdateStatus(null, "Подключение", "Проверяю подключение по локальной сети.");
+        searching = true;
+        retry.Stop();
+        TelevisionPicker.Visibility = Visibility.Collapsed;
+        UpdateStatus("Ищем телевизор…", "Поиск TCL в локальной сети.", connected: false);
         var acquired = false;
         try
         {
             await connection.WaitAsync(closed.Token);
             acquired = true;
             adb ??= AdbClient.Find();
-            var value = TvAddress.Text.Trim();
-            var endpoint = value.Length == 0 && findExisting
-                ? await adb.FindSingleConnectedTvAsync(closed.Token)
-                : AdbClient.NormalizeEndpoint(value);
-            if (endpoint is null)
-            {
-                UpdateStatus(null, "Ожидает подключения",
-                    value.Length == 0 ? "Введите IP-адрес телевизора." : "Введите локальный IPv4-адрес или адрес с портом.");
+            var result = await adb.FindTelevisionsAsync(ReadAddress(), closed.Token);
+            if (closed.IsCancellationRequested)
                 return;
-            }
 
-            var deviceName = await adb.ConnectAsync(endpoint, closed.Token);
-            TvAddress.Text = endpoint;
-            SaveAddress(endpoint);
-            connectedModel = deviceName;
-            UpdateStatus(endpoint, "Подключён", deviceName);
-            await Dispatcher.InvokeAsync(() => Keyboard.Focus(OkButton), DispatcherPriority.Input);
+            if (result.Devices.Length == 1)
+            {
+                UseTelevision(result.Devices[0]);
+            }
+            else if (result.Devices.Length > 1)
+            {
+                TelevisionChoices.ItemsSource = result.Devices;
+                TelevisionPicker.Visibility = Visibility.Visible;
+                UpdateStatus("Выберите телевизор", "В сети доступны несколько TCL.", connected: false);
+            }
+            else if (result.NeedsAuthorization)
+            {
+                const string message = "Подтвердите запрос «Разрешить отладку» на телевизоре.";
+                UpdateStatus("Разрешите отладку", message, connected: false);
+                ShowNotice(message);
+            }
+            else
+            {
+                UpdateStatus("ТВ не найден", "Проверьте питание телевизора и сетевую отладку. Нажмите, чтобы повторить поиск.", connected: false);
+            }
         }
         catch (OperationCanceledException) when (closed.IsCancellationRequested) { }
-        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException)
+        catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException or NetworkInformationException)
         {
-            UpdateStatus(null, "Не подключён", error.Message);
+            UpdateStatus("Поиск недоступен", error.Message, connected: false);
+            ShowNotice(error.Message);
         }
         finally
         {
             if (acquired)
                 connection.Release();
-            connecting = false;
-            ConnectButton.IsEnabled = !closed.IsCancellationRequested;
+            searching = false;
+            if (connectedEndpoint is null && TelevisionPicker.Visibility != Visibility.Visible && !closed.IsCancellationRequested)
+                retry.Start();
         }
+    }
+
+    private void ChooseTvClicked(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: Television television })
+            UseTelevision(television);
+    }
+
+    private void UseTelevision(Television television)
+    {
+        connectedEndpoint = television.Endpoint;
+        SaveAddress(television.Endpoint);
+        TelevisionPicker.Visibility = Visibility.Collapsed;
+        ClearNotice();
+        UpdateStatus("Подключён", television.Name, connected: true);
+        RemotePanel.IsEnabled = true;
+        Keyboard.Focus(OkButton);
     }
 
     private async void RemoteKeyClicked(object sender, RoutedEventArgs e)
@@ -101,42 +149,60 @@ public partial class MainWindow : Window
 
         await DispatchAsync(async (client, endpoint, token) =>
         {
-            var opened = await client.OpenAppAsync(endpoint, app, token);
-            StatusDetail.Text = opened ? connectedModel : $"Приложение «{label}» недоступно на телевизоре.";
+            if (await client.OpenAppAsync(endpoint, app, token))
+                CloseOverlay();
+            else
+                ShowNotice($"Приложение «{label}» недоступно на телевизоре.");
         });
     }
 
-    private void OpenNumbersClicked(object sender, RoutedEventArgs e)
+    private async void EnableVpnClicked(object sender, RoutedEventArgs e) => await DispatchAsync(async (client, endpoint, token) =>
     {
-        NumberPad.Visibility = Visibility.Visible;
-        Keyboard.Focus(FirstDigit);
+        var requested = await client.EnableVpnAsync(endpoint, token);
+        ShowNotice(requested ? "Команда подключения передана в INCY." : "INCY недоступен на телевизоре.");
+    });
+
+    private void OpenNumbersClicked(object sender, RoutedEventArgs e) => ShowOverlay(NumberPad, FirstDigit);
+
+    private void OpenAppsClicked(object sender, RoutedEventArgs e) => ShowOverlay(AppList, FirstApp);
+
+    private void CloseOverlayClicked(object sender, RoutedEventArgs e) => CloseOverlay();
+
+    private void ShowOverlay(FrameworkElement overlay, Button firstButton)
+    {
+        ClearNotice();
+        overlay.Visibility = Visibility.Visible;
+        RemotePanel.IsEnabled = false;
+        Keyboard.Focus(firstButton);
     }
 
-    private void CloseNumbersClicked(object sender, RoutedEventArgs e) => CloseNumbers();
-
-    private void CloseNumbers()
+    private void CloseOverlay()
     {
+        var restoreFocusTo = NumberPad.Visibility == Visibility.Visible ? NumberButton
+            : AppList.Visibility == Visibility.Visible ? AppsButton : null;
         NumberPad.Visibility = Visibility.Collapsed;
-        if (connectedEndpoint is not null)
-            Keyboard.Focus(NumberButton);
+        AppList.Visibility = Visibility.Collapsed;
+        RemotePanel.IsEnabled = connectedEndpoint is not null;
+        if (restoreFocusTo is not null && connectedEndpoint is not null)
+            Keyboard.Focus(restoreFocusTo);
     }
 
     private async void RemoteShortcut(object sender, KeyEventArgs e)
     {
-        if (NumberPad.Visibility == Visibility.Visible)
+        if (NumberPad.Visibility == Visibility.Visible || AppList.Visibility == Visibility.Visible)
         {
             if (e.Key == Key.Escape)
             {
                 e.Handled = true;
-                CloseNumbers();
+                CloseOverlay();
                 return;
             }
 
-            if (e.Key is Key.Enter or Key.Up or Key.Down or Key.Left or Key.Right)
+            if (AppList.Visibility == Visibility.Visible || e.Key is Key.Enter or Key.Up or Key.Down or Key.Left or Key.Right)
                 return;
         }
 
-        if (connectedEndpoint is null || TvAddress.IsKeyboardFocusWithin || ConnectButton.IsKeyboardFocusWithin
+        if (connectedEndpoint is null || Header.IsKeyboardFocusWithin
             || (Keyboard.Modifiers & ~ModifierKeys.Shift) != ModifierKeys.None)
             return;
 
@@ -169,19 +235,15 @@ public partial class MainWindow : Window
         await SendAsync(key.Value);
     }
 
-    private Task SendAsync(RemoteKey key) => DispatchAsync(async (client, endpoint, token) =>
-    {
-        await client.SendAsync(endpoint, key, token);
-        StatusDetail.Text = connectedModel;
-    });
+    private Task SendAsync(RemoteKey key) => DispatchAsync((client, endpoint, token) => client.SendAsync(endpoint, key, token));
 
     private async Task DispatchAsync(Func<AdbClient, string, CancellationToken, Task> send)
     {
         var endpoint = connectedEndpoint;
-        if (endpoint is null || adb is null || closed.IsCancellationRequested || queuedKeys >= 12)
+        if (endpoint is null || adb is null || closed.IsCancellationRequested || queuedCommands >= 12)
             return;
 
-        queuedKeys++;
+        queuedCommands++;
         var acquired = false;
         try
         {
@@ -193,37 +255,53 @@ public partial class MainWindow : Window
         catch (OperationCanceledException) when (closed.IsCancellationRequested) { }
         catch (Exception error) when (error is InvalidOperationException or TimeoutException or IOException)
         {
-            UpdateStatus(null, "Связь потеряна", error.Message);
+            connectedEndpoint = null;
+            CloseOverlay();
+            UpdateStatus("Связь потеряна", error.Message, connected: false);
+            ShowNotice(error.Message);
+            retry.Start();
         }
         finally
         {
             if (acquired)
                 connection.Release();
-            queuedKeys--;
+            queuedCommands--;
         }
     }
 
-    private void UpdateStatus(string? endpoint, string text, string detail)
+    private void UpdateStatus(string text, string detail, bool connected)
     {
-        connectedEndpoint = endpoint;
-        RemotePanel.IsEnabled = endpoint is not null;
-        if (endpoint is null)
-            CloseNumbers();
         StatusText.Text = text;
-        StatusDot.Fill = endpoint is null ? WaitingColor : ConnectedColor;
-        StatusDetail.Text = detail;
+        StatusDot.Fill = connected ? ConnectedColor : WaitingColor;
+        SearchStatus.ToolTip = detail;
+        SearchStatus.Cursor = connected ? Cursors.Arrow : Cursors.Hand;
+        SearchStatus.IsTabStop = !connected;
     }
 
-    private static string ReadAddress()
+    private void ShowNotice(string text)
+    {
+        NoticeText.Text = text;
+        Notice.Visibility = Visibility.Visible;
+        noticeTimer.Stop();
+        noticeTimer.Start();
+    }
+
+    private void ClearNotice()
+    {
+        noticeTimer.Stop();
+        Notice.Visibility = Visibility.Collapsed;
+    }
+
+    private static string? ReadAddress()
     {
         try
         {
-            if (File.Exists(SettingsPath))
-                return AdbClient.NormalizeEndpoint(File.ReadAllText(SettingsPath)) ?? "";
+            return File.Exists(SettingsPath) ? AdbClient.NormalizeEndpoint(File.ReadAllText(SettingsPath)) : null;
         }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        return "";
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static void SaveAddress(string endpoint)

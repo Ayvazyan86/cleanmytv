@@ -1,35 +1,47 @@
 <Window x:Class="TclRemote.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Пульт TCL"
-        Width="466" Height="790" MinWidth="420" MinHeight="620"
-        WindowStartupLocation="CenterScreen"
-        FontFamily="Segoe UI" Foreground="#F1F8F3"
-        Background="#0C1417"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Пульт TCL 3.0" Width="382" Height="742" ResizeMode="NoResize"
+        WindowStyle="None" Background="#141416"
+        WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
+        FontFamily="Segoe UI" Foreground="#F6EFDF"
         Loaded="WindowLoaded" Closed="WindowClosed" PreviewKeyDown="RemoteShortcut">
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="0" CornerRadius="21"
+                        GlassFrameThickness="0" UseAeroCaptionButtons="False" />
+  </shell:WindowChrome.WindowChrome>
   <Window.Resources>
+    <LinearGradientBrush x:Key="ButtonFill" StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="#2B2C2F" Offset="0" />
+      <GradientStop Color="#202124" Offset="1" />
+    </LinearGradientBrush>
+    <Style x:Key="Glyph" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,7,0" />
+    </Style>
     <Style x:Key="ControlButton" TargetType="Button">
-      <Setter Property="Background" Value="#223438" />
-      <Setter Property="BorderBrush" Value="#466064" />
-      <Setter Property="Foreground" Value="#F1F8F3" />
+      <Setter Property="Background" Value="{StaticResource ButtonFill}" />
+      <Setter Property="BorderBrush" Value="#4A4B50" />
+      <Setter Property="Foreground" Value="#F6EFDF" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontSize" Value="13" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="MinHeight" Value="36" />
-      <Setter Property="Padding" Value="6,3" />
+      <Setter Property="Height" Value="38" />
       <Setter Property="Margin" Value="3" />
+      <Setter Property="Padding" Value="7,2" />
       <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Surface"
-                    Background="{TemplateBinding Background}"
-                    BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}"
-                    CornerRadius="11">
+            <Border x:Name="Surface" CornerRadius="10"
+                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}">
               <Grid>
-                <Border x:Name="HoverTint" CornerRadius="10" Background="#70B7A2"
-                        Opacity="0" IsHitTestVisible="False" />
+                <Border x:Name="Tint" CornerRadius="9" Background="#EEC182" Opacity="0" IsHitTestVisible="False" />
                 <ContentPresenter Margin="{TemplateBinding Padding}"
                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Grid>
@@ -38,69 +50,133 @@
               <EventTrigger RoutedEvent="MouseEnter">
                 <BeginStoryboard>
                   <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="HoverTint" Storyboard.TargetProperty="Opacity"
-                                     To="0.16" Duration="0:0:0.14" />
+                    <DoubleAnimation Storyboard.TargetName="Tint" Storyboard.TargetProperty="Opacity"
+                                     To="0.13" Duration="0:0:0.14" />
                   </Storyboard>
                 </BeginStoryboard>
               </EventTrigger>
               <EventTrigger RoutedEvent="MouseLeave">
                 <BeginStoryboard>
                   <Storyboard>
-                    <DoubleAnimation Storyboard.TargetName="HoverTint" Storyboard.TargetProperty="Opacity"
+                    <DoubleAnimation Storyboard.TargetName="Tint" Storyboard.TargetProperty="Opacity"
                                      To="0" Duration="0:0:0.14" />
                   </Storyboard>
                 </BeginStoryboard>
               </EventTrigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Surface" Property="BorderBrush" Value="#E7BE78" />
+                <Setter TargetName="Surface" Property="BorderBrush" Value="#EAC187" />
                 <Setter TargetName="Surface" Property="BorderThickness" Value="2" />
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Surface" Property="Opacity" Value="0.72" />
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Surface" Property="Opacity" Value="0.42" />
+                <Setter TargetName="Surface" Property="Opacity" Value="0.45" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
-    <Style x:Key="DirectionButton" TargetType="Button" BasedOn="{StaticResource ControlButton}">
-      <Setter Property="Width" Value="47" />
-      <Setter Property="Height" Value="39" />
-      <Setter Property="FontSize" Value="21" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Background" Value="#254144" />
-      <Setter Property="BorderBrush" Value="#41645F" />
+    <Style x:Key="WindowButton" TargetType="Button" BasedOn="{StaticResource ControlButton}">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="FontSize" Value="18" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Margin" Value="2,0" />
+      <Setter Property="Padding" Value="0" />
     </Style>
-    <Style x:Key="CenterButton" TargetType="Button" BasedOn="{StaticResource ControlButton}">
-      <Setter Property="Width" Value="61" />
-      <Setter Property="Height" Value="61" />
-      <Setter Property="Background" Value="#E7BE78" />
-      <Setter Property="Foreground" Value="#17211F" />
-      <Setter Property="FontSize" Value="19" />
-      <Setter Property="BorderBrush" Value="#F2D195" />
+    <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ControlButton}">
+      <Setter Property="Height" Value="42" />
+      <Setter Property="FontSize" Value="15" />
+    </Style>
+    <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource ControlButton}">
+      <Setter Property="Height" Value="29" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Background" Value="#202124" />
+      <Setter Property="BorderBrush" Value="#34363A" />
+    </Style>
+    <Style x:Key="RockerButton" TargetType="Button" BasedOn="{StaticResource ControlButton}">
+      <Setter Property="Height" Value="33" />
+      <Setter Property="Margin" Value="3,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style x:Key="DirectionButton" TargetType="Button" BasedOn="{StaticResource ControlButton}">
+      <Setter Property="Width" Value="140" />
+      <Setter Property="Height" Value="66" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="FontSize" Value="21" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid>
-              <Ellipse x:Name="Circle" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" />
+              <Path x:Name="Sector" Data="M 1,29 A 100,100 0 0 1 139,29 L 105,63 A 53,53 0 0 0 35,63 Z"
+                    Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1" />
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,4" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Sector" Property="Fill" Value="#3A3329" />
+                <Setter TargetName="Sector" Property="Stroke" Value="#947449" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Sector" Property="Stroke" Value="#EAC187" />
+                <Setter TargetName="Sector" Property="StrokeThickness" Value="2" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Sector" Property="Opacity" Value="0.72" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Sector" Property="Opacity" Value="0.45" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="CenterButton" TargetType="Button" BasedOn="{StaticResource ControlButton}">
+      <Setter Property="Width" Value="91" />
+      <Setter Property="Height" Value="91" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="FontSize" Value="23" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Ellipse x:Name="Glow" Stroke="#F9AB43" StrokeThickness="2" Opacity="0.55" IsHitTestVisible="False">
+                <Ellipse.Effect>
+                  <DropShadowEffect Color="#E9A43B" ShadowDepth="0" BlurRadius="16" Opacity="0.9" />
+                </Ellipse.Effect>
+              </Ellipse>
+              <Ellipse x:Name="Face" Margin="2" Stroke="#D5A35D" StrokeThickness="1.5">
+                <Ellipse.Fill>
+                  <RadialGradientBrush>
+                    <GradientStop Color="#372D21" Offset="0" />
+                    <GradientStop Color="#19191C" Offset="1" />
+                  </RadialGradientBrush>
+                </Ellipse.Fill>
+              </Ellipse>
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Circle" Property="Fill" Value="#F6D398" />
+                <Setter TargetName="Glow" Property="Opacity" Value="1" />
+                <Setter TargetName="Face" Property="Stroke" Value="#FFD089" />
               </Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True">
-                <Setter TargetName="Circle" Property="Stroke" Value="#FFF2D4" />
-                <Setter TargetName="Circle" Property="StrokeThickness" Value="2" />
+                <Setter TargetName="Face" Property="Stroke" Value="#F7BD6B" />
+                <Setter TargetName="Face" Property="StrokeThickness" Value="2" />
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Circle" Property="Opacity" Value="0.74" />
+                <Setter TargetName="Face" Property="Opacity" Value="0.75" />
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Circle" Property="Opacity" Value="0.42" />
+                <Setter TargetName="Glow" Property="Opacity" Value="0" />
+                <Setter TargetName="Face" Property="Opacity" Value="0.45" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -108,175 +184,305 @@
       </Setter>
     </Style>
     <Style x:Key="AppButton" TargetType="Button" BasedOn="{StaticResource ControlButton}">
-      <Setter Property="Background" Value="#17282D" />
-      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Height" Value="42" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Padding" Value="3,2" />
+    </Style>
+    <Style x:Key="OverlayCard" TargetType="Border">
+      <Setter Property="Width" Value="306" />
+      <Setter Property="Padding" Value="13" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="BorderBrush" Value="#535357" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Background" Value="#202124" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
   </Window.Resources>
 
-  <Border Margin="11" CornerRadius="21" BorderThickness="1" BorderBrush="#304B4B">
-    <Border.Background>
-      <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#1C3432" Offset="0" />
-        <GradientStop Color="#15252B" Offset="0.62" />
-        <GradientStop Color="#111D24" Offset="1" />
-      </LinearGradientBrush>
-    </Border.Background>
-    <Grid>
-      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-        <StackPanel Margin="17,15,17,12">
-          <Grid Margin="3,0,3,7">
+  <Viewbox StretchDirection="DownOnly">
+    <Border Width="382" Height="742" CornerRadius="23" BorderBrush="#5A5B60" BorderThickness="1"
+            Background="#141416" Margin="1">
+      <Border Margin="4" Padding="12,8" CornerRadius="19" BorderBrush="#35363B" BorderThickness="1">
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#1C1D20" Offset="0" />
+            <GradientStop Color="#141416" Offset="0.55" />
+            <GradientStop Color="#101113" Offset="1" />
+          </LinearGradientBrush>
+        </Border.Background>
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="33" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+          <Grid x:Name="Header" Background="Transparent" MouseLeftButtonDown="TitleBarDragged">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock Text="Пульт TCL" FontSize="26" FontWeight="SemiBold" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-              <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#E7BE78" Margin="0,0,6,0"
-                       VerticalAlignment="Center" />
-              <TextBlock x:Name="StatusText" Text="Подключение" Foreground="#D2E7DC" FontSize="13" />
+            <Button x:Name="SearchStatus" HorizontalAlignment="Left" VerticalAlignment="Center"
+                    Height="29" Margin="2,0,0,0" Padding="4,0" Background="Transparent" BorderBrush="Transparent"
+                    Style="{StaticResource ControlButton}" Click="SearchClicked">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#E8B36B" Margin="0,0,7,0" />
+                <TextBlock x:Name="StatusText" Text="Ищем телевизор…" />
+              </StackPanel>
+            </Button>
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+              <Button Content="−" AutomationProperties.Name="Свернуть" ToolTip="Свернуть"
+                      Style="{StaticResource WindowButton}" Click="MinimizeClicked" />
+              <Button Content="×" AutomationProperties.Name="Закрыть" ToolTip="Закрыть"
+                      Style="{StaticResource WindowButton}" Click="CloseClicked" />
             </StackPanel>
           </Grid>
-          <Label Target="{Binding ElementName=TvAddress}" Content="Адрес телевизора"
-                 FontSize="12" Foreground="#CBDED6" Padding="3,0,0,3" />
-          <Grid Margin="3,0,3,0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBox x:Name="TvAddress" Height="35" Margin="0,0,8,0" MaxLength="24"
-                     Padding="9,3" VerticalContentAlignment="Center"
-                     Background="#111F22" Foreground="#F1F8F3" CaretBrush="#F1F8F3"
-                     BorderBrush="#476064" FontSize="14"
-                     ToolTip="Введите IP или IP и порт ADB. По умолчанию порт 5555."
-                     KeyDown="AddressKeyDown" />
-            <Button x:Name="ConnectButton" Grid.Column="1" Content="Подключить"
-                    Margin="0" MinWidth="109" MinHeight="35" Padding="10,3" Background="#31534B"
-                    Style="{StaticResource ControlButton}" Click="ConnectClicked" />
-          </Grid>
-          <TextBlock x:Name="StatusDetail" Margin="3,4,3,7" MinHeight="17"
-                     Foreground="#B4C9C1" FontSize="12" TextWrapping="Wrap" />
 
-          <StackPanel x:Name="RemotePanel" IsEnabled="False">
-            <UniformGrid Rows="1" Columns="4" Margin="0,0,0,5">
-              <Button Content="Без звука" Tag="Mute" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="Входы" Tag="Inputs" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="Меню" Tag="Dashboard" ToolTip="Быстрое меню Google TV"
-                      Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="Питание" Tag="Power" ToolTip="Пробуждение зависит от подключения ТВ в режиме ожидания."
-                      Background="#422D34" BorderBrush="#73515C" Foreground="#FFCEC7"
-                      Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-            </UniformGrid>
-
-            <Grid Width="171" Height="171" HorizontalAlignment="Center" Margin="0,3,0,6">
-              <Ellipse Fill="#122529" Stroke="#50716D" StrokeThickness="1.5" />
-              <Ellipse Margin="6" Fill="#1B3336" Stroke="#38585A" />
-              <Button Content="↑" Tag="Up" AutomationProperties.Name="Вверх"
-                      HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,8,0,0"
-                      Style="{StaticResource DirectionButton}" Click="RemoteKeyClicked" />
-              <Button Content="←" Tag="Left" AutomationProperties.Name="Влево"
-                      HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,0,0"
-                      Style="{StaticResource DirectionButton}" Click="RemoteKeyClicked" />
-              <Button x:Name="OkButton" Content="OK" Tag="Ok" AutomationProperties.Name="OK"
-                      HorizontalAlignment="Center" VerticalAlignment="Center"
-                      Style="{StaticResource CenterButton}" Click="RemoteKeyClicked" />
-              <Button Content="→" Tag="Right" AutomationProperties.Name="Вправо"
-                      HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
-                      Style="{StaticResource DirectionButton}" Click="RemoteKeyClicked" />
-              <Button Content="↓" Tag="Down" AutomationProperties.Name="Вниз"
-                      HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,8"
-                      Style="{StaticResource DirectionButton}" Click="RemoteKeyClicked" />
+          <StackPanel x:Name="RemotePanel" Grid.Row="1" IsEnabled="False" VerticalAlignment="Center">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.5*" />
+                <ColumnDefinition Width="1.22*" />
+                <ColumnDefinition Width="0.73*" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="44" />
+                <RowDefinition Height="44" />
+              </Grid.RowDefinitions>
+              <Button Tag="Mute" AutomationProperties.Name="Без звука" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE74F;" Style="{StaticResource Glyph}" />
+                  <TextBlock Text="Без звука" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="1" Tag="Guide" AutomationProperties.Name="Телегид"
+                      ToolTip="Программа цифровых каналов" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE8FD;" Style="{StaticResource Glyph}" />
+                  <TextBlock Text="Телегид" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Row="1" Tag="Inputs" AutomationProperties.Name="Входы" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE8A7;" Style="{StaticResource Glyph}" />
+                  <TextBlock Text="Входы" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Row="1" Grid.Column="1" Tag="Dashboard" AutomationProperties.Name="Меню"
+                      ToolTip="Быстрое меню Google TV" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE700;" Style="{StaticResource Glyph}" />
+                  <TextBlock Text="Меню" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Stretch" Height="Auto" Tag="Power"
+                      AutomationProperties.Name="Питание" ToolTip="Питание"
+                      Background="#512A2A" BorderBrush="#865250" Foreground="#FFD1C7"
+                      Style="{StaticResource ControlButton}" Click="RemoteKeyClicked">
+                <TextBlock Text="&#xE7E8;" FontFamily="Segoe MDL2 Assets" FontSize="26" />
+              </Button>
             </Grid>
 
-            <UniformGrid Rows="1" Columns="3">
-              <Button Content="Назад" Tag="Back" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="Ассистент" Tag="VoiceAssist"
-                      ToolTip="Вызывает голосового ассистента, если он доступен на телевизоре."
-                      Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="Домой" Tag="Home" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-            </UniformGrid>
-            <UniformGrid Rows="1" Columns="3" Margin="0,0,0,6">
-              <Button Content="Настройки" Tag="Settings" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="Пуск / пауза" Tag="PlayPause" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="Телегид" Tag="Guide" ToolTip="Электронная программа цифровых каналов."
-                      Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+            <Grid Width="206" Height="206" Margin="0,7,0,8" HorizontalAlignment="Center">
+              <Ellipse Fill="#18191C" Stroke="#44454A" StrokeThickness="1" />
+              <Button Content="▲" Tag="Up" AutomationProperties.Name="Вверх"
+                      HorizontalAlignment="Center" VerticalAlignment="Top"
+                      Style="{StaticResource DirectionButton}" Click="RemoteKeyClicked" />
+              <Button Content="▲" Tag="Left" AutomationProperties.Name="Влево"
+                      HorizontalAlignment="Left" VerticalAlignment="Center"
+                      Style="{StaticResource DirectionButton}" Click="RemoteKeyClicked">
+                <Button.LayoutTransform><RotateTransform Angle="-90" /></Button.LayoutTransform>
+              </Button>
+              <Button Content="▲" Tag="Right" AutomationProperties.Name="Вправо"
+                      HorizontalAlignment="Right" VerticalAlignment="Center"
+                      Style="{StaticResource DirectionButton}" Click="RemoteKeyClicked">
+                <Button.LayoutTransform><RotateTransform Angle="90" /></Button.LayoutTransform>
+              </Button>
+              <Button Content="▲" Tag="Down" AutomationProperties.Name="Вниз"
+                      HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                      Style="{StaticResource DirectionButton}" Click="RemoteKeyClicked">
+                <Button.LayoutTransform><RotateTransform Angle="180" /></Button.LayoutTransform>
+              </Button>
+              <Button x:Name="OkButton" Content="OK" Tag="Ok" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Style="{StaticResource CenterButton}" Click="RemoteKeyClicked" />
+            </Grid>
+
+            <UniformGrid Rows="1" Columns="2">
+              <Button Tag="Back" AutomationProperties.Name="Назад" Style="{StaticResource PrimaryButton}" Click="RemoteKeyClicked">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE72B;" Style="{StaticResource Glyph}" />
+                  <TextBlock Text="Назад" />
+                </StackPanel>
+              </Button>
+              <Button Tag="Home" AutomationProperties.Name="Домой" Style="{StaticResource PrimaryButton}" Click="RemoteKeyClicked">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE80F;" Style="{StaticResource Glyph}" />
+                  <TextBlock Text="Домой" />
+                </StackPanel>
+              </Button>
             </UniformGrid>
 
-            <UniformGrid Rows="1" Columns="3" Margin="0,0,0,9">
-              <StackPanel>
-                <TextBlock Text="Громкость" HorizontalAlignment="Center" Foreground="#B4C9C1" FontSize="12" />
-                <Button Content="+" Tag="VolumeUp" AutomationProperties.Name="Громкость выше"
-                        FontSize="19" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-                <Button Content="−" Tag="VolumeDown" AutomationProperties.Name="Громкость ниже"
-                        FontSize="19" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              </StackPanel>
-              <StackPanel VerticalAlignment="Bottom">
-                <Button x:Name="NumberButton" Content="123" Background="#36564B"
-                        AutomationProperties.Name="Открыть цифровую панель" FontSize="16"
+            <UniformGrid Rows="1" Columns="3" Height="108" Margin="0,5,0,2">
+              <Border Background="{StaticResource ButtonFill}" BorderBrush="#48494D" BorderThickness="1" CornerRadius="19" Margin="3,2">
+                <StackPanel VerticalAlignment="Center">
+                  <Button Content="+" Tag="VolumeUp" AutomationProperties.Name="Громкость выше"
+                          Style="{StaticResource RockerButton}" Click="RemoteKeyClicked" />
+                  <TextBlock Text="Громкость" FontSize="11" Foreground="#C5C1B8" HorizontalAlignment="Center" />
+                  <Button Content="−" Tag="VolumeDown" AutomationProperties.Name="Громкость ниже"
+                          Style="{StaticResource RockerButton}" Click="RemoteKeyClicked" />
+                </StackPanel>
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <Button x:Name="NumberButton" Content="123" AutomationProperties.Name="Цифровая панель 123"
                         Style="{StaticResource ControlButton}" Click="OpenNumbersClicked" />
-                <Button Content="Инфо" Tag="Info" ToolTip="Информация о текущей программе, если она доступна."
-                        Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                <Button Tag="Settings" AutomationProperties.Name="Настройки ТВ" ToolTip="Настройки ТВ"
+                        Style="{StaticResource ControlButton}" Click="RemoteKeyClicked">
+                  <TextBlock Text="&#xE713;" FontFamily="Segoe MDL2 Assets" FontSize="18" />
+                </Button>
               </StackPanel>
-              <StackPanel>
-                <TextBlock Text="Каналы" HorizontalAlignment="Center" Foreground="#B4C9C1" FontSize="12" />
-                <Button Content="⌃" Tag="ChannelUp" AutomationProperties.Name="Следующий канал"
-                        FontSize="19" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-                <Button Content="⌄" Tag="ChannelDown" AutomationProperties.Name="Предыдущий канал"
-                        FontSize="19" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              </StackPanel>
+              <Border Background="{StaticResource ButtonFill}" BorderBrush="#48494D" BorderThickness="1" CornerRadius="19" Margin="3,2">
+                <StackPanel VerticalAlignment="Center">
+                  <Button Content="⌃" Tag="ChannelUp" AutomationProperties.Name="Следующий канал"
+                          Style="{StaticResource RockerButton}" Click="RemoteKeyClicked" />
+                  <TextBlock Text="Каналы" FontSize="11" Foreground="#C5C1B8" HorizontalAlignment="Center" />
+                  <Button Content="⌄" Tag="ChannelDown" AutomationProperties.Name="Предыдущий канал"
+                          Style="{StaticResource RockerButton}" Click="RemoteKeyClicked" />
+                </StackPanel>
+              </Border>
+            </UniformGrid>
+
+            <UniformGrid Rows="1" Columns="3" Margin="0,0,0,4">
+              <Button Content="Инфо" Tag="Info" Style="{StaticResource SecondaryButton}" Click="RemoteKeyClicked" />
+              <Button Content="Пуск / пауза" Tag="PlayPause" Style="{StaticResource SecondaryButton}" Click="RemoteKeyClicked" />
+              <Button Content="Ассистент" Tag="VoiceAssist" Style="{StaticResource SecondaryButton}" Click="RemoteKeyClicked" />
             </UniformGrid>
 
             <UniformGrid Rows="2" Columns="3">
-              <Button Content="Иви" Tag="Ivi" Foreground="#FFC5D2" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
-              <Button Content="Okko" Tag="Okko" Foreground="#E0D0FF" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
-              <Button Content="PREMIER" Tag="Premier" Foreground="#F8D890" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
-              <Button Content="Wink" Tag="Wink" Foreground="#FFD2AE" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
-              <Button Content="TCL Channel" Tag="TclChannel" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
-              <Button Content="VK Видео" Tag="VkVideo" Foreground="#BBDEFF" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+              <Button Content="Кинопоиск" Tag="Kinopoisk" Background="#302018" BorderBrush="#9B5E34"
+                      Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+              <Button Content="KION" Tag="Kion" Background="#301C2A" BorderBrush="#945477"
+                      Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+              <Button Content="START" Tag="Start" Background="#341F20" BorderBrush="#995252"
+                      Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+              <Button Content="AMEDIATEKA" Tag="Amediateka" Background="#261F33" BorderBrush="#765699"
+                      Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+              <Button Content="RUTUBE" Tag="Rutube" Background="#182637" BorderBrush="#4C739F"
+                      Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+              <Button Content="INCY" Tag="Incy" Background="#1B2B25" BorderBrush="#507761"
+                      Style="{StaticResource AppButton}" Click="OpenAppClicked" />
             </UniformGrid>
-          </StackPanel>
-          <TextBlock Margin="3,6,3,0" Foreground="#B4C9C1" FontSize="11"
-                     TextWrapping="Wrap" Text="↑ ↓ ← →   Enter   Esc   Home   + / −   PgUp / PgDn   0–9" />
-        </StackPanel>
-      </ScrollViewer>
 
-      <Grid x:Name="NumberPad" Visibility="Collapsed" Background="#D70B1518"
-            KeyboardNavigation.TabNavigation="Cycle">
-        <Border Width="282" Padding="15" VerticalAlignment="Center" HorizontalAlignment="Center"
-                CornerRadius="16" BorderBrush="#527772" BorderThickness="1" Background="#1B3235">
-          <StackPanel>
-            <DockPanel Margin="3,0,3,5">
-              <Button DockPanel.Dock="Right" Content="×" FontSize="20" MinHeight="30" MinWidth="34"
-                      AutomationProperties.Name="Закрыть цифровую панель"
-                      Style="{StaticResource ControlButton}" Click="CloseNumbersClicked" />
-              <TextBlock Text="123" FontWeight="SemiBold" FontSize="21" VerticalAlignment="Center" />
-            </DockPanel>
-            <UniformGrid Rows="4" Columns="3">
-              <Button x:Name="FirstDigit" Content="1" Tag="Digit1" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="2" Tag="Digit2" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="3" Tag="Digit3" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="4" Tag="Digit4" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="5" Tag="Digit5" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="6" Tag="Digit6" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="7" Tag="Digit7" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="8" Tag="Digit8" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="9" Tag="Digit9" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Border />
-              <Button Content="0" Tag="Digit0" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Border />
-            </UniformGrid>
-            <UniformGrid Rows="1" Columns="4" Margin="0,6,0,0">
-              <Button Content="●" Tag="Red" Foreground="#FF939C" AutomationProperties.Name="Красная кнопка"
-                      Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="●" Tag="Green" Foreground="#83DAB0" AutomationProperties.Name="Зелёная кнопка"
-                      Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="●" Tag="Yellow" Foreground="#F4D084" AutomationProperties.Name="Жёлтая кнопка"
-                      Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-              <Button Content="●" Tag="Blue" Foreground="#94BCFF" AutomationProperties.Name="Синяя кнопка"
-                      Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
-            </UniformGrid>
+            <Grid Margin="0,4,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="0.87*" />
+                <ColumnDefinition Width="1.13*" />
+              </Grid.ColumnDefinitions>
+              <Button AutomationProperties.Name="VPN" ToolTip="Включить VPN на телевизоре через INCY"
+                      Style="{StaticResource ControlButton}" Click="EnableVpnClicked">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="M 8,1 L 15,4 L 15,8 C 15,12 12,15 8,17 C 4,15 1,12 1,8 L 1,4 Z"
+                        Stroke="#F6EFDF" StrokeThickness="1.5" Width="16" Height="17" Margin="0,0,7,0" />
+                  <TextBlock Text="VPN" />
+                </StackPanel>
+              </Button>
+              <Button x:Name="AppsButton" Grid.Column="1" AutomationProperties.Name="Все приложения"
+                      Style="{StaticResource ControlButton}" Click="OpenAppsClicked">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="&#xE80A;" Style="{StaticResource Glyph}" />
+                  <TextBlock Text="Все приложения" />
+                </StackPanel>
+              </Button>
+            </Grid>
           </StackPanel>
-        </Border>
-      </Grid>
-    </Grid>
-  </Border>
+
+          <Grid x:Name="NumberPad" Grid.Row="1" Visibility="Collapsed" Background="#E0101113" KeyboardNavigation.TabNavigation="Cycle">
+            <Border Style="{StaticResource OverlayCard}">
+              <StackPanel>
+                <DockPanel Margin="3,0,3,7">
+                  <Button DockPanel.Dock="Right" Content="×" AutomationProperties.Name="Закрыть цифровую панель"
+                          Style="{StaticResource WindowButton}" Click="CloseOverlayClicked" />
+                  <TextBlock Text="123" FontWeight="SemiBold" FontSize="21" VerticalAlignment="Center" />
+                </DockPanel>
+                <UniformGrid Rows="4" Columns="3">
+                  <Button x:Name="FirstDigit" Content="1" Tag="Digit1" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="2" Tag="Digit2" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="3" Tag="Digit3" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="4" Tag="Digit4" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="5" Tag="Digit5" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="6" Tag="Digit6" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="7" Tag="Digit7" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="8" Tag="Digit8" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="9" Tag="Digit9" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Border />
+                  <Button Content="0" Tag="Digit0" Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Border />
+                </UniformGrid>
+                <UniformGrid Rows="1" Columns="4" Margin="0,7,0,0">
+                  <Button Content="●" Tag="Red" Foreground="#FF939C" AutomationProperties.Name="Красная кнопка"
+                          Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="●" Tag="Green" Foreground="#83DAB0" AutomationProperties.Name="Зелёная кнопка"
+                          Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="●" Tag="Yellow" Foreground="#F4D084" AutomationProperties.Name="Жёлтая кнопка"
+                          Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                  <Button Content="●" Tag="Blue" Foreground="#94BCFF" AutomationProperties.Name="Синяя кнопка"
+                          Style="{StaticResource ControlButton}" Click="RemoteKeyClicked" />
+                </UniformGrid>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Grid x:Name="AppList" Grid.Row="1" Visibility="Collapsed" Background="#E0101113" KeyboardNavigation.TabNavigation="Cycle">
+            <Border Style="{StaticResource OverlayCard}">
+              <StackPanel>
+                <DockPanel Margin="3,0,3,7">
+                  <Button DockPanel.Dock="Right" Content="×" AutomationProperties.Name="Закрыть список приложений"
+                          Style="{StaticResource WindowButton}" Click="CloseOverlayClicked" />
+                  <TextBlock Text="Все приложения" FontWeight="SemiBold" FontSize="18" VerticalAlignment="Center" />
+                </DockPanel>
+                <UniformGrid Rows="4" Columns="3">
+                  <Button x:Name="FirstApp" Content="Кинопоиск" Tag="Kinopoisk" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="KION" Tag="Kion" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="START" Tag="Start" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="AMEDIATEKA" Tag="Amediateka" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="RUTUBE" Tag="Rutube" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="INCY" Tag="Incy" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="Иви" Tag="Ivi" Foreground="#FFC5D2" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="Okko" Tag="Okko" Foreground="#E0D0FF" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="PREMIER" Tag="Premier" Foreground="#F8D890" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="Wink" Tag="Wink" Foreground="#FFD2AE" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="TCL Channel" Tag="TclChannel" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                  <Button Content="VK Видео" Tag="VkVideo" Foreground="#BBDEFF" Style="{StaticResource AppButton}" Click="OpenAppClicked" />
+                </UniformGrid>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Grid x:Name="TelevisionPicker" Grid.Row="1" Visibility="Collapsed" Background="#E0101113"
+                KeyboardNavigation.TabNavigation="Cycle">
+            <Border Style="{StaticResource OverlayCard}">
+              <StackPanel>
+                <TextBlock Text="Выберите телевизор" FontWeight="SemiBold" FontSize="18" Margin="3,0,3,7" />
+                <ScrollViewer MaxHeight="270" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl x:Name="TelevisionChoices">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Content="{Binding Name}" ToolTip="{Binding Endpoint}" Tag="{Binding}"
+                                Style="{StaticResource ControlButton}" Click="ChooseTvClicked" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Border x:Name="Notice" Grid.Row="1" Background="#F5262527" BorderBrush="#5B5144" BorderThickness="1"
+                  CornerRadius="12" Padding="12,8" Margin="9,9,9,8" VerticalAlignment="Bottom"
+                  Visibility="Collapsed" IsHitTestVisible="False">
+            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" FontSize="12"
+                       AutomationProperties.LiveSetting="Polite" />
+          </Border>
+        </Grid>
+      </Border>
+    </Border>
+  </Viewbox>
 </Window>
