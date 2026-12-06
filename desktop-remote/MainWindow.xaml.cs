@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.NetworkInformation;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -172,8 +173,13 @@ public partial class MainWindow : Window
 
     private async void RemoteKeyClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: string value } && Enum.TryParse<RemoteKey>(value, out var key))
-            await SendAsync(key);
+        if (sender is not ButtonBase { Tag: string value } || !Enum.TryParse<RemoteKey>(value, out var key))
+            return;
+
+        if (sender is DirectionRepeatButton { IsRepeating: true } && (!IsActive || queuedCommands > 0))
+            return;
+
+        await SendAsync(key);
     }
 
     private async void OpenAppClicked(object sender, RoutedEventArgs e)
