@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace TclRemote;
@@ -12,8 +13,6 @@ public partial class MainWindow : Window
 {
     private const double RemoteWidth = 382;
     private const double RemoteHeight = 742;
-    private const double CatalogWidth = 700;
-    private const double CatalogHeight = 900;
     private const double ShortcutRowHeight = 48;
     private const int ShortcutsPerRow = 3;
     private const int BaseShortcutRows = 2;
@@ -31,6 +30,7 @@ public partial class MainWindow : Window
     private string[] pinnedPackages = AppPins.Load();
     private TvAppEntry[] installedApps = [];
     private int shortcutRows = BaseShortcutRows;
+    private int? shortcutRowsWhenCatalogOpened;
     private bool searching;
     private bool refreshingApps;
     private int queuedCommands;
@@ -55,11 +55,11 @@ public partial class MainWindow : Window
             return;
 
         var area = MonitorWorkArea.For(this);
-        var catalogOpen = AppList.Visibility == Visibility.Visible;
-        var preferredHeight = catalogOpen ? CatalogHeight : RemoteHeight + (shortcutRows - BaseShortcutRows) * ShortcutRowHeight;
+        var rows = shortcutRowsWhenCatalogOpened ?? shortcutRows;
+        var preferredHeight = RemoteHeight + (rows - BaseShortcutRows) * ShortcutRowHeight;
         var availableWidth = area.Width - ScreenMargin * 2;
         var availableHeight = area.Height - ScreenMargin * 2;
-        var width = Math.Min(catalogOpen ? CatalogWidth : RemoteWidth, availableWidth);
+        var width = Math.Min(RemoteWidth, availableWidth);
         var height = Math.Min(preferredHeight, availableHeight);
         var left = double.IsFinite(Left) ? Left + (Width - width) / 2 : area.Left + (area.Width - width) / 2;
         var top = double.IsFinite(Top) ? Top : area.Top + (area.Height - height) / 2;
@@ -294,32 +294,60 @@ public partial class MainWindow : Window
     {
         AppSearch.Clear();
         CatalogScroll.ScrollToTop();
-        ShowOverlay(AppList, AppSearch);
-        RemoteSurface.Visibility = Visibility.Collapsed;
-        FitWindowToScreen();
+        shortcutRowsWhenCatalogOpened = shortcutRows;
+
+        var reveal = new RectangleGeometry();
+        AppList.Clip = reveal;
+        AppList.IsHitTestVisible = false;
+        ShowOverlay(AppList);
+        AppList.UpdateLayout();
+
+        var bounds = new Rect(AppList.RenderSize);
+        reveal.Rect = bounds;
+        var animation = new RectAnimation(
+            new Rect(0, bounds.Height, bounds.Width, 0), bounds, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        animation.Completed += (_, _) =>
+        {
+            if (closed.IsCancellationRequested || !ReferenceEquals(AppList.Clip, reveal))
+                return;
+
+            RemoteSurface.Visibility = Visibility.Collapsed;
+            AppList.Clip = null;
+            AppList.IsHitTestVisible = true;
+            Keyboard.Focus(AppSearch);
+        };
+        reveal.BeginAnimation(RectangleGeometry.RectProperty, animation);
         _ = RefreshInstalledAppsAsync();
     }
 
     private void CloseOverlayClicked(object sender, RoutedEventArgs e) => CloseOverlay();
 
-    private void ShowOverlay(FrameworkElement overlay, IInputElement firstControl)
+    private void ShowOverlay(FrameworkElement overlay, IInputElement? firstControl = null)
     {
         ClearNotice();
         overlay.Visibility = Visibility.Visible;
         RemotePanel.IsEnabled = false;
-        Keyboard.Focus(firstControl);
+        if (firstControl is not null)
+            Keyboard.Focus(firstControl);
     }
 
     private void CloseOverlay()
     {
         var catalogOpen = AppList.Visibility == Visibility.Visible;
+        var resizeForPins = shortcutRowsWhenCatalogOpened is int previousRows && previousRows != shortcutRows;
         var restoreFocusTo = NumberPad.Visibility == Visibility.Visible ? NumberButton
             : catalogOpen ? AppsButton : null;
         NumberPad.Visibility = Visibility.Collapsed;
         AppList.Visibility = Visibility.Collapsed;
+        AppList.Clip = null;
+        shortcutRowsWhenCatalogOpened = null;
         RemoteSurface.Visibility = Visibility.Visible;
         RemotePanel.IsEnabled = connectedEndpoint is not null;
-        if (catalogOpen)
+        if (resizeForPins)
             FitWindowToScreen();
         if (restoreFocusTo is not null && connectedEndpoint is not null)
             Keyboard.Focus(restoreFocusTo);

@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="Пульт TCL 3.2" Width="382" Height="742" ResizeMode="NoResize" Icon="TCL-Remote.ico"
+        Title="Пульт TCL 3.3" Width="382" Height="742" ResizeMode="NoResize" Icon="TCL-Remote.ico"
         WindowStyle="None" Background="#141416"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True"
         FontFamily="Segoe UI" Foreground="#F6EFDF"
@@ -506,20 +506,20 @@
             </Border>
           </Grid>
 
-          <Grid x:Name="AppList" Grid.Row="1" Visibility="Collapsed" Margin="9,10,9,5"
+          <Grid x:Name="AppList" Grid.Row="1" Visibility="Collapsed" Background="#17181A"
                 KeyboardNavigation.TabNavigation="Cycle">
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
               <RowDefinition Height="Auto" />
               <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <DockPanel Margin="3,0,3,10">
+            <DockPanel Margin="10,10,10,10">
               <Button DockPanel.Dock="Right" Content="К пульту" AutomationProperties.Name="Закрыть список приложений"
                       Margin="8,0,0,0" Padding="13,0" Height="34"
                       Style="{StaticResource ControlButton}" Click="CloseOverlayClicked" />
               <TextBlock Text="Все приложения" FontWeight="SemiBold" FontSize="24" VerticalAlignment="Center" />
             </DockPanel>
-            <StackPanel Grid.Row="1" Margin="3,0,3,2">
+            <StackPanel Grid.Row="1" Margin="10,0,10,2">
               <Grid>
                 <TextBox x:Name="AppSearch" Height="36" Padding="9,2" VerticalContentAlignment="Center"
                          Background="#17181A" Foreground="#F6EFDF" CaretBrush="#F6EFDF" BorderBrush="#535357"
@@ -538,10 +538,10 @@
                   </TextBlock.Style>
                 </TextBlock>
               </Grid>
-              <TextBlock Text="Нажмите звёздочку рядом с приложением, чтобы закрепить его на пульте."
+              <TextBlock Text="Звёздочка закрепляет приложение на пульте."
                          Foreground="#CEC7BA" FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap" />
             </StackPanel>
-            <ScrollViewer x:Name="CatalogScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto"
+            <ScrollViewer x:Name="CatalogScroll" Grid.Row="2" Margin="7,0,7,5" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
               <StackPanel Margin="0,0,4,0">
                 <ItemsControl x:Name="AppListItems">
@@ -551,9 +551,6 @@
                         <TextBlock Text="{Binding Name}" Foreground="#E8CEA3" FontWeight="SemiBold" FontSize="15"
                                    Margin="3,0,0,4" AutomationProperties.HeadingLevel="Level2" />
                         <ItemsControl ItemsSource="{Binding Entries}">
-                          <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
-                          </ItemsControl.ItemsPanel>
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
                               <Grid Margin="0,0,6,0">
