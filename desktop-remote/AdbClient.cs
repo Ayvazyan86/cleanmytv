@@ -218,7 +218,17 @@ internal sealed class AdbClient(string executable)
     internal async Task SendAsync(string endpoint, RemoteKey key, CancellationToken cancellationToken)
     {
         var code = ((int)key).ToString(CultureInfo.InvariantCulture);
-        var result = await RunAsync(["-s", endpoint, "shell", "input", "keyevent", code], CommandTimeout, cancellationToken);
+        // TV Bro moves the cursor between key down and key up. Android needs two codes for a timed key combination.
+        string[] arguments = key is RemoteKey.Up or RemoteKey.Down or RemoteKey.Left or RemoteKey.Right
+            ? ["-s", endpoint, "shell", $"""
+                if dumpsys window displays | grep -q '^ *mCurrentFocus=.* com[.]phlox[.]tvwebbrowser/'; then
+                    input dpad keycombination -t 115 {code} {code} || input keyevent {code}
+                else
+                    input keyevent {code}
+                fi
+                """]
+            : ["-s", endpoint, "shell", "input", "keyevent", code];
+        var result = await RunAsync(arguments, CommandTimeout, cancellationToken);
         if (result.ExitCode != 0)
             throw new InvalidOperationException("Команда не дошла до телевизора. Подключитесь снова.");
     }
